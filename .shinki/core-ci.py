@@ -203,7 +203,7 @@ def check_desktop(library, native_build, runtime_dirs, out, env):
         "implementations": [{"plugin_id": plugin_id, "family_id": family_id}],
     }:
         raise RuntimeError("Leaf runtime declaration differs from the native ABI descriptor")
-    print("PASS native ABI v3 and runtime descriptor (no game opened)")
+    print("PASS native ABI v4 and runtime descriptor (no game opened)")
 
 
 def main():

@@ -276,10 +276,6 @@ struct Session {
   }
 };
 
-static int initialize(const ShinkiEmuDiagnostics *diagnostics,
-                      ShinkiEmuError *) noexcept {
-  return diagnostics ? ShinkiEmuOK : ShinkiEmuINVALID_ARGUMENT;
-}
 static int describe(ShinkiEmuDescriptor *out, ShinkiEmuError *) noexcept {
   if (!out)
     return ShinkiEmuINVALID_ARGUMENT;
@@ -289,7 +285,7 @@ static int describe(ShinkiEmuDescriptor *out, ShinkiEmuError *) noexcept {
       field("script_bank", "Script archive stem (optional)"),
       field("graphics_bank", "Graphics archive stem (optional)"),
       field("font_bank", "Font archive stem (optional)"), title_logo_field()};
-  *out = {{sizeof(*out), 3},
+  *out = {{sizeof(*out), ShinkiEmuABI_VERSION},
           bytes("leaf"),
           bytes("whitealbum2-Android"),
           bytes("0.1.0"),
@@ -326,8 +322,10 @@ static int open_game(const ShinkiEmuOpenRequest *req, ShinkiEmuOpenResult *out,
   if (!out)
     return ShinkiEmuINVALID_ARGUMENT;
   *out = {};
-  if (!req || req->header.size < sizeof(*req) || !req->session_epoch ||
-      !req->host.cancellation.is_cancelled)
+  if (!req || req->header.size < sizeof(*req) || req->header.version != ShinkiEmuABI_VERSION ||
+      req->host.header.size < sizeof(req->host) || req->host.header.version != ShinkiEmuABI_VERSION || !req->session_epoch ||
+      !req->host.cancellation.is_cancelled || !req->game_path.len || !req->game_path.data ||
+      req->render_extent.width || req->render_extent.height || req->module_owner)
     return ShinkiEmuINVALID_ARGUMENT;
   try {
     fs::path root = fs::absolute(platform::native_utf8_path(string_of(req->game_path)));
@@ -424,11 +422,6 @@ static int input(void *handle, const ShinkiEmuInputEvent *events, size_t count,
     return error(err, "LEAF_INPUT", ex.what(), ShinkiEmuINVALID_ARGUMENT);
   }
 }
-static int control(void *h, uint32_t, ShinkiEmuError *) noexcept {
-  if (!h)
-    return ShinkiEmuINVALID_ARGUMENT;
-  return ShinkiEmuUNSUPPORTED;
-}
 static int state(void *h, ShinkiEmuSessionState *out,
                  ShinkiEmuError *) noexcept {
   if (!h || !out)
@@ -479,10 +472,22 @@ static int close_game(void *h, ShinkiEmuError *) noexcept {
   delete static_cast<Session *>(h);
   return ShinkiEmuOK;
 }
-static int extension(ShinkiEmuBytes, uint32_t, const void **out) noexcept {
-  if (!out)
-    return ShinkiEmuINVALID_ARGUMENT;
+static int extension(ShinkiEmuBytes name, uint32_t version, const void **out) noexcept {
+  if (!out) return ShinkiEmuINVALID_ARGUMENT;
   *out = nullptr;
+  if (!name.data) return ShinkiEmuINVALID_ARGUMENT;
+  if (version != 1) return ShinkiEmuUNSUPPORTED;
+  const std::string_view id(reinterpret_cast<const char *>(name.data), name.len);
+  if (id == "shinki.emu.cpu_frame") {
+    static const ShinkiEmuCpuFrameV1 table{{sizeof(table), 1}, frame};
+    *out = &table;
+    return ShinkiEmuOK;
+  }
+  if (id == "shinki.emu.probe") {
+    static const ShinkiEmuProbeV1 table{{sizeof(table), 1}, probe};
+    *out = &table;
+    return ShinkiEmuOK;
+  }
   return ShinkiEmuUNSUPPORTED;
 }
 #if defined(_WIN32)
@@ -495,8 +500,8 @@ shinki_emu_query(uint32_t version, const ShinkiEmuCoreApi **out) noexcept {
   if (!out)
     return ShinkiEmuINVALID_ARGUMENT;
   static const ShinkiEmuCoreApi api = {
-      {sizeof(api), 3}, initialize, describe, probe,  open_game,  input,
-      control,          state,      frame,    cancel, close_game, extension};
-  *out = version == 3 ? &api : nullptr;
+      {sizeof(api), ShinkiEmuABI_VERSION}, ShinkiEmuCORE_LAYOUT,
+    describe, open_game, input, state, cancel, close_game, extension};
+  *out = version == ShinkiEmuABI_VERSION ? &api : nullptr;
   return *out ? ShinkiEmuOK : ShinkiEmuUNSUPPORTED;
 }

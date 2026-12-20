@@ -11,9 +11,23 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define ShinkiEmuABI_VERSION 3
+#define ShinkiEmuABI_VERSION 4
 
 #define ShinkiEmuANDROID_CONTEXT_VERSION 1
+
+#define ShinkiEmuAUDIO_OUTPUT_VERSION 1
+
+#define ShinkiEmuCALLBACK_CALL 1
+
+#define ShinkiEmuCALLBACK_RETURN 2
+
+#define ShinkiEmuCALLBACK_CANCEL 3
+
+#define ShinkiEmuCALLBACK_PURE 1
+
+#define ShinkiEmuCALLBACK_MAX_BYTES (64 * 1024)
+
+#define ShinkiEmuCALLBACK_MAX_METHODS 128
 
 #define ShinkiEmuMAX_CONFIG_FIELDS 128
 
@@ -68,32 +82,18 @@
 #define ShinkiEmuCAP_ASYNC_TEXT 32
 
 /**
- * Validates an explicit converted-script hash and isolates its saves/read state;
- * markerless games retain their existing native storage namespace.
+ * Renderer presents to a host-provided surface without mandatory CPU readback.
  */
+#define ShinkiEmuCAP_DIRECT_SURFACE 2048
+
 #define ShinkiEmuCAP_NATIVE_SCRIPT_IDENTITY 64
 
-/**
- * A configured font is the primary face for script, restored and UI text,
- * ahead of authored or restored family choices, including ruby.
- */
 #define ShinkiEmuCAP_CONFIGURED_FONT_PRIORITY 128
 
-/**
- * Native SC display operands support literal Unicode scalar escapes. Offline
- * recipes embed translations in scripts instead of runtime translation tables.
- */
 #define ShinkiEmuCAP_NATIVE_EMBEDDED_TEXT 256
 
-/**
- * Loads native SC name constants and applies original live/history name rules,
- * with a read-only original-executable fallback when the resource is absent.
- */
 #define ShinkiEmuCAP_NATIVE_NAME_RESOURCES 512
 
-/**
- * Authored gallery layers support logical clip rectangles.
- */
 #define ShinkiEmuCAP_AUTHORED_GALLERY_CLIP 1024
 
 #define ShinkiEmuMAX_DISPLAY_NAME_BYTES 64
@@ -146,6 +146,11 @@
  */
 #define ShinkiEmuSESSION_CAN_RETRY 1
 
+/**
+ * Distinguishes this contract from earlier experimental tables using version 4.
+ */
+#define ShinkiEmuCORE_LAYOUT 6001129280376143873
+
 #define ShinkiEmuGPU_SCENE_VERSION 1
 
 #define ShinkiEmuGPU_MAX_COMMANDS 65536
@@ -155,6 +160,18 @@
 #define ShinkiEmuGPU_MAX_LABEL_BYTES 512
 
 #define ShinkiEmuGPU_MAX_IMAGE_BYTES ((128 * 1024) * 1024)
+
+/**
+ * Opaque CG or background eligible for Anime4K, Real-ESRGAN, FSR, and other
+ * stages of the full GPU filter chain.
+ */
+#define ShinkiEmuGPU_ASSET_FILTER_OPAQUE 1
+
+/**
+ * Transparent sprite or UI asset requiring alpha-safe filtering to preserve
+ * clean edges without halos.
+ */
+#define ShinkiEmuGPU_ASSET_FILTER_ALPHA_SAFE 2
 
 #define ShinkiEmuGPU_CLEAR 1
 
@@ -207,6 +224,12 @@
 #define ShinkiEmuGPU_IMAGE_R8 2
 
 #define ShinkiEmuMODULE_OWNER_VERSION 1
+
+#define ShinkiEmuPATCH_TRANSFORM_VERSION 1
+
+#define ShinkiEmuMAX_PATCH_OPERATION_BYTES 64
+
+#define ShinkiEmuMAX_PATCH_PARAMETERS_BYTES (1024 * 1024)
 
 #define ShinkiEmuLOG_ERROR 1
 
@@ -327,6 +350,8 @@
 
 #define ShinkiEmuMENU_ICON_SETTINGS 8
 
+#define ShinkiEmuSESSION_PAUSE_VERSION 1
+
 #define ShinkiEmuSURFACE_CPU 1
 
 #define ShinkiEmuPIXEL_RGBA8 1
@@ -357,12 +382,9 @@
 
 #define ShinkiEmuMAX_FRAME_BYTES ((512 * 1024) * 1024)
 
-typedef int32_t ShinkiEmuStatus;
+typedef struct ShinkiEmuOption_PatchWrite ShinkiEmuOption_PatchWrite;
 
-typedef struct ShinkiEmuHeader {
-  uint32_t size;
-  uint32_t version;
-} ShinkiEmuHeader;
+typedef int32_t ShinkiEmuStatus;
 
 /**
  * Borrowed bytes. Null is permitted only for an empty span. The owner keeps
@@ -373,53 +395,16 @@ typedef struct ShinkiEmuBytes {
   size_t len;
 } ShinkiEmuBytes;
 
-typedef struct ShinkiEmuLogField {
-  struct ShinkiEmuBytes name;
-  uint32_t kind;
-  uint32_t reserved;
-  struct ShinkiEmuBytes text;
-  int64_t signed_;
-  uint64_t unsigned_;
-  double number;
-} ShinkiEmuLogField;
-
-typedef struct ShinkiEmuLogRecord {
-  uint32_t level;
-  uint32_t dropped_fields;
-  /**
-   * Empty targets identify unstructured native logs; the sink names them.
-   */
-  struct ShinkiEmuBytes target;
-  /**
-   * May be empty for native logging systems without structured event names.
-   */
-  struct ShinkiEmuBytes event;
-  struct ShinkiEmuBytes message;
-  const struct ShinkiEmuLogField *fields;
-  size_t field_count;
-} ShinkiEmuLogRecord;
-
-/**
- * Installed before descriptor/probe/open; sink storage lives until process exit.
- * Callback is thread-safe; all spans are borrowed only for this invocation.
- */
-typedef struct ShinkiEmuDiagnostics {
-  struct ShinkiEmuHeader header;
+typedef struct ShinkiEmuCaptionV1 {
   void *context;
-  void (*emit)(void*, const struct ShinkiEmuLogRecord*);
-  void (*flush)(void*);
-} ShinkiEmuDiagnostics;
+  void (*publish)(void*, uint64_t, uint64_t, uint64_t, struct ShinkiEmuBytes, struct ShinkiEmuBytes);
+  void (*preview)(void*, uint64_t, uint64_t, uint64_t, struct ShinkiEmuBytes, struct ShinkiEmuBytes);
+} ShinkiEmuCaptionV1;
 
-/**
- * Caller-owned error output. Every failure supplies a stable diagnostic code;
- * status remains machine-readable even when the optional error pointer is null.
- */
-typedef struct ShinkiEmuError {
-  uint32_t code_len;
-  uint32_t message_len;
-  uint8_t code[128];
-  uint8_t message[512];
-} ShinkiEmuError;
+typedef struct ShinkiEmuHeader {
+  uint32_t size;
+  uint32_t version;
+} ShinkiEmuHeader;
 
 /**
  * Only the member selected by `kind` is meaningful. Boolean uses integer 0/1.
@@ -497,15 +482,15 @@ typedef struct ShinkiEmuDescriptor {
 } ShinkiEmuDescriptor;
 
 /**
- * Probe strings borrow module storage until the next ordinary module call.
- * Manager copies bounded metadata before making that call. NO_MATCH is normal.
+ * Caller-owned error output. Every failure supplies a stable diagnostic code;
+ * status remains machine-readable even when the optional error pointer is null.
  */
-typedef struct ShinkiEmuProbeResult {
-  struct ShinkiEmuBytes game_id;
-  struct ShinkiEmuBytes format;
-  uint32_t confidence_permyriad;
-  uint32_t reserved;
-} ShinkiEmuProbeResult;
+typedef struct ShinkiEmuError {
+  uint32_t code_len;
+  uint32_t message_len;
+  uint8_t code[128];
+  uint8_t message[512];
+} ShinkiEmuError;
 
 typedef struct ShinkiEmuConfigEntry {
   struct ShinkiEmuBytes id;
@@ -670,6 +655,13 @@ typedef struct ShinkiEmuHostServices {
 
 typedef void *ShinkiEmuModuleOwner;
 
+typedef struct ShinkiEmuServiceEntry {
+  struct ShinkiEmuBytes name;
+  uint32_t version;
+  uint32_t size;
+  const void *table;
+} ShinkiEmuServiceEntry;
+
 typedef struct ShinkiEmuOpenRequest {
   struct ShinkiEmuHeader header;
   struct ShinkiEmuBytes game_path;
@@ -689,6 +681,11 @@ typedef struct ShinkiEmuOpenRequest {
    * open fails with INVALID_ARGUMENT.
    */
   struct ShinkiEmuExtent render_extent;
+  /**
+   * Borrowed for open only. Copy retained service tables before returning.
+   */
+  const struct ShinkiEmuServiceEntry *services;
+  size_t service_count;
 } ShinkiEmuOpenRequest;
 
 typedef void *ShinkiEmuSession;
@@ -727,7 +724,7 @@ typedef struct ShinkiEmuFrameIdentity {
  * pressed=1 and repeat=0. Wheel x/y are fractional line detents, not pixels.
  * pressed/repeat and window booleans are exactly 0 or 1.
  * A core exposing `shinki.emu.input_pointer_cancel` version 1 returns a
- * `Header` using ABI v3. `INPUT_POINTER_CANCEL` clears the held `button`
+ * `Header` using ABI v4. `INPUT_POINTER_CANCEL` clears the held `button`
  * without completing a click. If the frame is unavailable, use the last
  * accepted point. The host sends it only after negotiation; pressed and
  * repeat are zero.
@@ -754,6 +751,103 @@ typedef struct ShinkiEmuSessionState {
 } ShinkiEmuSessionState;
 
 /**
+ * Ordinary calls are serialized by the Host. The core schedules itself; no
+ * elapsed time or advance callback exists. Session panic poisons gameplay but
+ * cancel/close must still perform all reachable cleanup. `close` consumes the
+ * handle on every outcome and returns only after all workers and callbacks end.
+ * A failed `open` leaves a null session and performs the same cleanup itself.
+ * Before close, Host prevents new cancel calls and waits for in-flight cancel
+ * calls to return. No call may use the consumed handle during or after close.
+ * Host publishes a successful open handle under the same synchronization as
+ * cancellation; if cancellation won, it cancels/closes instead of publishing.
+ */
+typedef struct ShinkiEmuCoreApi {
+  struct ShinkiEmuHeader header;
+  uint64_t layout;
+  ShinkiEmuStatus (*describe)(struct ShinkiEmuDescriptor*, struct ShinkiEmuError*);
+  ShinkiEmuStatus (*open)(const struct ShinkiEmuOpenRequest*,
+                          struct ShinkiEmuOpenResult*,
+                          struct ShinkiEmuError*);
+  ShinkiEmuStatus (*input)(ShinkiEmuSession,
+                           const struct ShinkiEmuInputEvent*,
+                           size_t,
+                           struct ShinkiEmuError*);
+  ShinkiEmuStatus (*state)(ShinkiEmuSession, struct ShinkiEmuSessionState*, struct ShinkiEmuError*);
+  void (*cancel)(ShinkiEmuSession);
+  ShinkiEmuStatus (*close)(ShinkiEmuSession, struct ShinkiEmuError*);
+  /**
+   * Returns a library-lifetime versioned C table, or UNSUPPORTED with null
+   * output. Backend protocols are defined only with a real implementation.
+   */
+  ShinkiEmuStatus (*extension)(struct ShinkiEmuBytes, uint32_t, const void**);
+} ShinkiEmuCoreApi;
+
+typedef struct ShinkiEmuImplementationV1 {
+  struct ShinkiEmuBytes plugin_id;
+  struct ShinkiEmuBytes family_id;
+  const struct ShinkiEmuCoreApi *api;
+} ShinkiEmuImplementationV1;
+
+typedef struct ShinkiEmuMultiCoreV1 {
+  struct ShinkiEmuHeader header;
+  struct ShinkiEmuBytes package_id;
+  const struct ShinkiEmuImplementationV1 *entries;
+  size_t count;
+  /**
+   * Only used when the caller has a game path but no selected implementation.
+   */
+  ShinkiEmuStatus (*select_game)(struct ShinkiEmuBytes,
+                                 const struct ShinkiEmuCoreApi**,
+                                 struct ShinkiEmuError*);
+} ShinkiEmuMultiCoreV1;
+
+typedef struct ShinkiEmuCallbackMethodV1 {
+  struct ShinkiEmuBytes name;
+  uint32_t version;
+  /**
+   * Unknown flags grant no additional privileges.
+   */
+  uint32_t flags;
+} ShinkiEmuCallbackMethodV1;
+
+/**
+ * Requests use the index in the receiver's immutable declaration array.
+ * Responses echo the original identifiers. Zero parent denotes a root call.
+ * Status returned by the function indicates delivery, not business success.
+ */
+typedef struct ShinkiEmuCallbackMessageV1 {
+  uint64_t session_epoch;
+  uint64_t context_epoch;
+  uint64_t id;
+  uint64_t parent;
+  uint32_t kind;
+  uint32_t method;
+  ShinkiEmuStatus status;
+  uint32_t reserved;
+  /**
+   * Bounded UTF-8 JSON. No payload on cancellation.
+   */
+  struct ShinkiEmuBytes payload;
+} ShinkiEmuCallbackMessageV1;
+
+typedef struct ShinkiEmuCallbackV1 {
+  struct ShinkiEmuHeader header;
+  /**
+   * Core templates set this to null. Bind a copy to the open session.
+   */
+  void *context;
+  const struct ShinkiEmuCallbackMethodV1 *methods;
+  size_t count;
+  ShinkiEmuStatus (*callback)(void*, const struct ShinkiEmuCallbackMessageV1*);
+} ShinkiEmuCallbackV1;
+
+/**
+ * Query writes null on unsupported version, otherwise returns one immutable
+ * module table. It performs no IO, starts no workers and installs no logger.
+ */
+typedef ShinkiEmuStatus (*ShinkiEmuQuery)(uint32_t, const struct ShinkiEmuCoreApi**);
+
+/**
  * One independently owned immutable lease. Return it exactly once, after the
  * actual upload API no longer reads the source. The CPU owner and release
  * callback remain valid after session close; release must never access a VM,
@@ -778,53 +872,136 @@ typedef struct ShinkiEmuFrameSurface {
 } ShinkiEmuFrameSurface;
 
 /**
- * Ordinary calls are serialized by the Host. The core schedules itself; no
- * elapsed time or advance callback exists. Session panic poisons gameplay but
- * cancel/close must still perform all reachable cleanup. `close` consumes the
- * handle on every outcome and returns only after all workers and callbacks end.
- * A failed `open` leaves a null session and performs the same cleanup itself.
- * Before close, Host prevents new cancel calls and waits for in-flight cancel
- * calls to return. No call may use the consumed handle during or after close.
- * Host publishes a successful open handle under the same synchronization as
- * cancellation; if cancellation won, it cancels/closes instead of publishing.
+ * Probe strings borrow module storage until the next ordinary module call.
+ * Manager copies bounded metadata before making that call. NO_MATCH is normal.
  */
-typedef struct ShinkiEmuCoreApi {
+typedef struct ShinkiEmuProbeResult {
+  struct ShinkiEmuBytes game_id;
+  struct ShinkiEmuBytes format;
+  uint32_t confidence_permyriad;
+  uint32_t reserved;
+} ShinkiEmuProbeResult;
+
+typedef struct ShinkiEmuProbeV1 {
   struct ShinkiEmuHeader header;
-  ShinkiEmuStatus (*initialize)(const struct ShinkiEmuDiagnostics*, struct ShinkiEmuError*);
-  ShinkiEmuStatus (*describe)(struct ShinkiEmuDescriptor*, struct ShinkiEmuError*);
   ShinkiEmuStatus (*probe)(struct ShinkiEmuBytes,
                            struct ShinkiEmuProbeResult*,
                            struct ShinkiEmuError*);
-  ShinkiEmuStatus (*open)(const struct ShinkiEmuOpenRequest*,
-                          struct ShinkiEmuOpenResult*,
-                          struct ShinkiEmuError*);
-  ShinkiEmuStatus (*input)(ShinkiEmuSession,
-                           const struct ShinkiEmuInputEvent*,
-                           size_t,
-                           struct ShinkiEmuError*);
-  ShinkiEmuStatus (*control)(ShinkiEmuSession, uint32_t, struct ShinkiEmuError*);
-  ShinkiEmuStatus (*state)(ShinkiEmuSession, struct ShinkiEmuSessionState*, struct ShinkiEmuError*);
+} ShinkiEmuProbeV1;
+
+typedef struct ShinkiEmuCpuFrameV1 {
+  struct ShinkiEmuHeader header;
   ShinkiEmuStatus (*frame)(ShinkiEmuSession,
                            struct ShinkiEmuFrameIdentity,
                            struct ShinkiEmuFrameSurface*,
                            struct ShinkiEmuError*);
-  void (*cancel)(ShinkiEmuSession);
-  ShinkiEmuStatus (*close)(ShinkiEmuSession, struct ShinkiEmuError*);
+} ShinkiEmuCpuFrameV1;
+
+typedef struct ShinkiEmuSessionControlV1 {
+  struct ShinkiEmuHeader header;
+  ShinkiEmuStatus (*control)(ShinkiEmuSession, uint32_t, struct ShinkiEmuError*);
+} ShinkiEmuSessionControlV1;
+
+typedef struct ShinkiEmuLogField {
+  struct ShinkiEmuBytes name;
+  uint32_t kind;
+  uint32_t reserved;
+  struct ShinkiEmuBytes text;
+  int64_t signed_;
+  uint64_t unsigned_;
+  double number;
+} ShinkiEmuLogField;
+
+typedef struct ShinkiEmuLogRecord {
+  uint32_t level;
+  uint32_t dropped_fields;
   /**
-   * Returns a library-lifetime versioned C table, or UNSUPPORTED with null
-   * output. Backend protocols are defined only with a real implementation.
+   * Empty targets identify unstructured native logs; the sink names them.
    */
-  ShinkiEmuStatus (*extension)(struct ShinkiEmuBytes, uint32_t, const void**);
-} ShinkiEmuCoreApi;
+  struct ShinkiEmuBytes target;
+  /**
+   * May be empty for native logging systems without structured event names.
+   */
+  struct ShinkiEmuBytes event;
+  struct ShinkiEmuBytes message;
+  const struct ShinkiEmuLogField *fields;
+  size_t field_count;
+} ShinkiEmuLogRecord;
 
 /**
- * Query writes null on unsupported version, otherwise returns one immutable
- * module table. It performs no IO, starts no workers and installs no logger.
+ * Installed before descriptor/probe/open; sink storage lives until process exit.
+ * Callback is thread-safe; all spans are borrowed only for this invocation.
  */
-typedef ShinkiEmuStatus (*ShinkiEmuQuery)(uint32_t, const struct ShinkiEmuCoreApi**);
+typedef struct ShinkiEmuDiagnostics {
+  struct ShinkiEmuHeader header;
+  void *context;
+  void (*emit)(void*, const struct ShinkiEmuLogRecord*);
+  void (*flush)(void*);
+} ShinkiEmuDiagnostics;
+
+typedef struct ShinkiEmuDiagnosticsSinkV1 {
+  struct ShinkiEmuHeader header;
+  ShinkiEmuStatus (*initialize)(const struct ShinkiEmuDiagnostics*, struct ShinkiEmuError*);
+} ShinkiEmuDiagnosticsSinkV1;
+
+typedef struct ShinkiEmuCooperativePumpV1 {
+  struct ShinkiEmuHeader header;
+  ShinkiEmuStatus (*advance)(ShinkiEmuSession,
+                             uint64_t,
+                             struct ShinkiEmuFrameIdentity*,
+                             struct ShinkiEmuError*);
+} ShinkiEmuCooperativePumpV1;
+
+typedef struct ShinkiEmuHostDirectoriesV1 {
+  struct ShinkiEmuBytes cache_directory;
+  struct ShinkiEmuBytes data_directory;
+} ShinkiEmuHostDirectoriesV1;
+
+typedef struct ShinkiEmuFileTreeV1 {
+  struct ShinkiEmuHeader header;
+  void *context;
+  ShinkiEmuStatus (*entry)(void*,
+                           struct ShinkiEmuBytes,
+                           uint32_t,
+                           uint8_t*,
+                           size_t,
+                           size_t*,
+                           uint64_t*,
+                           uint32_t*);
+  ShinkiEmuStatus (*read_at)(void*, struct ShinkiEmuBytes, uint64_t, uint8_t*, size_t, size_t*);
+  ShinkiEmuStatus (*write)(void*, struct ShinkiEmuBytes, struct ShinkiEmuBytes);
+  ShinkiEmuStatus (*remove)(void*, struct ShinkiEmuBytes);
+  ShinkiEmuStatus (*rename)(void*, struct ShinkiEmuBytes, struct ShinkiEmuBytes);
+  ShinkiEmuStatus (*mkdir)(void*, struct ShinkiEmuBytes);
+  ShinkiEmuStatus (*flush)(void*);
+} ShinkiEmuFileTreeV1;
+
+typedef struct ShinkiEmuAudioProgressV1 {
+  uint64_t accepted_frames;
+  uint64_t played_frames;
+} ShinkiEmuAudioProgressV1;
 
 /**
- * Optional v1 nonblocking replacement service, supplied in OpenRequestTextV1.
+ * Session-scoped, single mixed output. Copy this table during open.
+ * Host owns context until close returns (or open fails). Join all callers first.
+ * Write/flush on one producer thread. Progress and cancel may run concurrently.
+ * Cancel is terminal and must interrupt backpressure. Flush before going idle.
+ * No native device may be opened by the core while using this service.
+ */
+typedef struct ShinkiEmuAudioOutputV1 {
+  struct ShinkiEmuHeader header;
+  void *context;
+  /**
+   * Interleaved stereo f32, 48 kHz. Borrow 2 * frames samples only for this call.
+   */
+  ShinkiEmuStatus (*write)(void*, const float*, size_t);
+  ShinkiEmuStatus (*flush)(void*);
+  ShinkiEmuStatus (*progress)(void*, struct ShinkiEmuAudioProgressV1*);
+  void (*cancel)(void*);
+} ShinkiEmuAudioOutputV1;
+
+/**
+ * Optional v1 nonblocking replacement service, queried by TEXT_ASYNC_SERVICE.
  * Submit copies all input before returning. Repeating an unacknowledged ID is
  * idempotent. Poll returns PENDING without waiting, or uses TextResult's
  * caller-owned buffers and CAPACITY retry rules. A completed result is retained
@@ -847,17 +1024,6 @@ typedef struct ShinkiEmuAsyncTextServiceV1 {
   ShinkiEmuStatus (*acknowledge)(void*, uint64_t, uint64_t, uint64_t);
   void (*invalidate)(void*, uint64_t, uint64_t);
 } ShinkiEmuAsyncTextServiceV1;
-
-/**
- * Additive v1 host-service extension. The base OpenRequest layout is unchanged,
- * so ABI v3 cores compiled against the base continue to work. Read this tail
- * only when base.header.size covers this entire struct. A null service disables
- * replacement; SDK-owned asynchronous cores must never fall back to sync text.
- */
-typedef struct ShinkiEmuOpenRequestTextV1 {
-  struct ShinkiEmuOpenRequest base;
-  const struct ShinkiEmuAsyncTextServiceV1 *text_async;
-} ShinkiEmuOpenRequestTextV1;
 
 typedef struct ShinkiEmuGpuRectV1 {
   int32_t x;
@@ -949,23 +1115,6 @@ typedef struct ShinkiEmuGpuSceneServiceV1 {
   void (*destroy)(void*, uint64_t);
 } ShinkiEmuGpuSceneServiceV1;
 
-typedef struct ShinkiEmuOpenRequestGpuV1 {
-  struct ShinkiEmuOpenRequestTextV1 text;
-  const struct ShinkiEmuGpuSceneServiceV1 *gpu_scene;
-} ShinkiEmuOpenRequestGpuV1;
-
-/**
- * Optional host-owned directories appended to the ABI v3 request. Each span
- * is either empty or an absolute UTF-8 path. Cores must copy any path they
- * retain past `open`. Cache files are disposable; persistent data belongs in
- * `data_directory`, namespaced by the core.
- */
-typedef struct ShinkiEmuOpenRequestDirectoriesV1 {
-  struct ShinkiEmuOpenRequestGpuV1 gpu;
-  struct ShinkiEmuBytes cache_directory;
-  struct ShinkiEmuBytes data_directory;
-} ShinkiEmuOpenRequestDirectoriesV1;
-
 /**
  * A completed CPU-native effect frame. Its ordered `sequence` shares the
  * target namespace with GPU submits; it never changes the base frame API.
@@ -994,8 +1143,56 @@ typedef struct ShinkiEmuGpuSceneServiceV2 {
 } ShinkiEmuGpuSceneServiceV2;
 
 /**
+ * Load-time request for a GPU-filtered texture in the scene resource namespace.
+ */
+typedef struct ShinkiEmuGpuAssetScaleRequestV3 {
+  struct ShinkiEmuHeader header;
+  /**
+   * Stable, non-empty UTF-8 sprite or texture resource ID.
+   * Limited to `GPU_MAX_LABEL_BYTES` and borrowed through the call.
+   */
+  struct ShinkiEmuBytes resource;
+  /**
+   * Source RGBA8 sRGB pixels. The host may retain the image for queued work.
+   */
+  struct ShinkiEmuGpuImageV1 image;
+  /**
+   * Desired physical pixel extent. Both axes must be nonzero and at most
+   * `MAX_RENDER_EXTENT`, with RGBA8 size bounded by `GPU_MAX_IMAGE_BYTES`.
+   * At 0×0, the host chooses based on the active filter and viewport.
+   */
+  struct ShinkiEmuExtent target;
+  /**
+   * One of the GPU asset filter modes. Zero defaults to opaque.
+   */
+  uint32_t flags;
+  /**
+   * Must be zero.
+   */
+  uint32_t reserved;
+} ShinkiEmuGpuAssetScaleRequestV3;
+
+typedef struct ShinkiEmuAssetUpscaleV1 {
+  /**
+   * `OK` means the host registered or queued a resident GPU-filtered texture
+   * under the requested resource for scene target `id`, without GPU readback.
+   * Subsequent Sprite/Texture commands use that texture and map logical
+   * source rectangles against the original `image.extent`.
+   *
+   * `UNSUPPORTED` means there is no active asset filter or the asset would
+   * not benefit from upscaling. The core can upload the original texture
+   * through the normal path. Other results use the standard ABI errors
+   * `INVALID_ARGUMENT`, `STALE_CONTEXT`, `CAPACITY`, and `CORE_ERROR`.
+   */
+  ShinkiEmuStatus (*register_filtered_asset)(void*,
+                                             uint64_t,
+                                             const struct ShinkiEmuGpuAssetScaleRequestV3*,
+                                             struct ShinkiEmuError*);
+} ShinkiEmuAssetUpscaleV1;
+
+/**
  * Optional Android `CoreApi.extension` table for a dynamically loaded core.
- * Negotiate `shinki.emu.android_context`, version 1; the header uses ABI v3.
+ * Negotiate `shinki.emu.android_context`, version 1; the header uses ABI v4.
  * On explicit activation, before `CoreApi.initialize`, call `initialize` with
  * a `JavaVM*` and a JNI global reference to the application context. The host
  * owns both for the life of the process. Never pass an Activity or `JNIEnv*`.
@@ -1036,7 +1233,7 @@ typedef struct ShinkiEmuSessionMenuItem {
 /**
  * Core-defined in-session menu. The table and labels are library-lifetime,
  * immutable, UTF-8. Invoking an item means the Host calls
- * `CoreApi.control(session, item.control)`. Controls are `>= CONTROL_CORE_BASE`
+ * `SessionControlV1.control(session, item.control)`. Controls are `>= CONTROL_CORE_BASE`
  * and unique. A core returns `INVALID_STATE` when the action is not possible
  * now; this is not a session failure.
  */
@@ -1045,6 +1242,19 @@ typedef struct ShinkiEmuSessionMenuApi {
   const struct ShinkiEmuSessionMenuItem *items;
   size_t count;
 } ShinkiEmuSessionMenuApi;
+
+/**
+ * Optional owner-thread request for an explicit session pause. The table lives
+ * for the module lifetime. A successful request may be queued. Observe the
+ * session state for completion. Window lifecycle notifications are independent.
+ */
+typedef struct ShinkiEmuSessionPauseV1 {
+  struct ShinkiEmuHeader header;
+  /**
+   * 1 requests pause, 0 requests resume. Reject all other values.
+   */
+  ShinkiEmuStatus (*set_paused)(ShinkiEmuSession, uint32_t, struct ShinkiEmuError*);
+} ShinkiEmuSessionPauseV1;
 
 /**
  * Additional picker behavior for one declared path field. Each field ID
@@ -1078,6 +1288,61 @@ typedef struct ShinkiEmuConfigPathsV1 {
   const struct ShinkiEmuConfigPathFieldV1 *fields;
   size_t count;
 } ShinkiEmuConfigPathsV1;
+
+/**
+ * Optional `shinki.emu.patch_transform` table, immutable for the library lifetime.
+ * Invoke synchronously on the core's owner thread, without a game session. Neither
+ * side retains pointers, starts asynchronous work, or unwinds across the ABI.
+ */
+typedef struct ShinkiEmuPatchTransformV1 {
+  struct ShinkiEmuHeader header;
+  /**
+   * Transform one binary resource. The operation is a nonempty ASCII name,
+   * the parameters a UTF-8 JSON object, and `input` an arbitrary byte span.
+   * No filesystem authority or game directories are passed to the core.
+   * `write` is required and may be invoked zero or more times. On failure the
+   * host discards the entire result; unknown operations return UNSUPPORTED.
+   */
+  ShinkiEmuStatus (*transform)(struct ShinkiEmuBytes operation,
+                               struct ShinkiEmuBytes input,
+                               struct ShinkiEmuBytes parameters,
+                               void *context,
+                               struct ShinkiEmuOption_PatchWrite write,
+                               struct ShinkiEmuError *error);
+} ShinkiEmuPatchTransformV1;
+
+/**
+ * Timing relative to the call, in nanoseconds. A zero refresh period means
+ * no display estimate. A zero minimum interval means no explicit limit.
+ * A default hint clears host pacing. Hints apply only to game rendering.
+ */
+typedef struct ShinkiEmuFramePacingHint {
+  uint64_t next_refresh_in_ns;
+  uint64_t refresh_period_ns;
+  uint64_t minimum_interval_ns;
+} ShinkiEmuFramePacingHint;
+
+/**
+ * The host calls on its serialized session owner. The core copies the hint
+ * and returns without waiting for its render thread or a refresh. Each hint
+ * replaces the prior one for that session.
+ */
+typedef struct ShinkiEmuFramePacingV1 {
+  struct ShinkiEmuHeader header;
+  ShinkiEmuStatus (*update)(ShinkiEmuSession session, struct ShinkiEmuFramePacingHint hint);
+} ShinkiEmuFramePacingV1;
+
+/**
+ * The host submits nonzero extents within the core's declared render range.
+ * The call runs on the serialized session owner and queues the latest
+ * request without waiting for allocation or rendering. OK accepts the
+ * request. The resulting frame reports its actual extent through the
+ * existing frame surface fields.
+ */
+typedef struct ShinkiEmuDynamicRenderExtentV1 {
+  struct ShinkiEmuHeader header;
+  ShinkiEmuStatus (*request)(ShinkiEmuSession session, struct ShinkiEmuExtent extent);
+} ShinkiEmuDynamicRenderExtentV1;
 
 #define ShinkiEmuOK 0
 
