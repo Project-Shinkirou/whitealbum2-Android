@@ -289,7 +289,7 @@ static int describe(ShinkiEmuDescriptor *out, ShinkiEmuError *) noexcept {
           bytes("leaf"),
           bytes("whitealbum2-Android"),
           bytes("0.1.0"),
-          ShinkiEmuCAP_CPU_SURFACE,
+          shinki_cpu_behavior,
           formats,
           1,
           fields,
@@ -501,7 +501,7 @@ shinki_emu_query(uint32_t version, const ShinkiEmuCoreApi **out) noexcept {
     return ShinkiEmuINVALID_ARGUMENT;
   static const ShinkiEmuCoreApi api = {
       {sizeof(api), ShinkiEmuABI_VERSION}, ShinkiEmuCORE_LAYOUT,
-    describe, open_game, input, state, cancel, close_game, extension};
+    describe, open_game, input, state, cancel, close_game, shinki_extensions_v1<extension>};
   *out = version == ShinkiEmuABI_VERSION ? &api : nullptr;
   return *out ? ShinkiEmuOK : ShinkiEmuUNSUPPORTED;
 }
