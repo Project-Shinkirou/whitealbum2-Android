@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
         ((const ShinkiEmuHeader *)extension)->size < sizeof(ShinkiEmuProbeV1) ||
         ((const ShinkiEmuHeader *)extension)->version != 1 ||
         !((const ShinkiEmuProbeV1 *)extension)->probe ||
-        api->extension(text("shinki.emu.cpu_frame"), 2, &extension) != ShinkiEmuUNSUPPORTED || extension) return 10;
+        api->extension(text("shinki.emu.cpu_frame"), 2, &extension) != ShinkiEmuINCOMPATIBLE || extension) return 10;
     if (api->extension(text("shinki.emu.multi_core"), 1, &extension) != ShinkiEmuUNSUPPORTED || extension ||
         api->extension(text("shinki.emu.android_context"), 1, &extension) != ShinkiEmuUNSUPPORTED || extension) return 9;
     if (query(3, &api) != ShinkiEmuUNSUPPORTED || api ||
