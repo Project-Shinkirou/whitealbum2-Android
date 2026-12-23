@@ -2,6 +2,9 @@
 #include "native_desktop.hpp"
 #include "sdl_application.hpp"
 #include "shinki_emu.h"
+#if __has_include(<shinki_cpu_bytes.hpp>)
+#include <shinki_cpu_bytes.hpp>
+#endif
 #include <SDL.h>
 #include <algorithm>
 #include <array>
@@ -450,11 +453,18 @@ static int frame(void *h, ShinkiEmuFrameIdentity last,
       out->state = ShinkiEmuFRAME_UNCHANGED;
       return ShinkiEmuOK;
     }
+#if __has_include(<shinki_cpu_bytes.hpp>)
+    out->cpu = shinki::share_bytes(s.pixels);
+    if (!out->cpu.owner)
+      return error(err, "LEAF_FRAME", "frame allocation failed", ShinkiEmuCORE_ERROR);
+    out->state = ShinkiEmuFRAME_READY;
+#else
     auto lease = std::make_unique<Lease>(s.pixels);
     out->state = ShinkiEmuFRAME_READY;
     out->cpu = {{s.pixels->data(), s.pixels->size()},
                 lease.release(),
                 [](void *p) { delete static_cast<Lease *>(p); }};
+#endif
     return ShinkiEmuOK;
   } catch (const std::exception &ex) {
     return error(err, "LEAF_FRAME", ex.what(), ShinkiEmuCORE_ERROR);

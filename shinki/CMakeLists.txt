@@ -52,6 +52,11 @@ else()
     target_sources(leaf_core PRIVATE "${UPSTREAM}/platform/sdl_audio.cpp")
 endif()
 target_include_directories(leaf_core PRIVATE vendor/shinki-emu-abi/include)
+set(SHINKI_COREKIT_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/../../CoreKit/Source/FamilyApi/shinki-emu-abi/include"
+    CACHE PATH "Optional CoreKit producer helpers")
+if(EXISTS "${SHINKI_COREKIT_INCLUDE}/shinki_cpu_bytes.hpp")
+    target_include_directories(leaf_core PRIVATE "${SHINKI_COREKIT_INCLUDE}")
+endif()
 target_link_libraries(leaf_core PRIVATE wa2_native_desktop_resources wa2_native_application
     wa2_native_audio_binding wa2_game_scene wa2_canvas wa2_movie wa2_wave_codec)
 if(APPLE)
