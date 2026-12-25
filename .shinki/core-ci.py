@@ -6,12 +6,11 @@ import json
 import os
 from pathlib import Path
 import platform
-import shutil
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-RUST = "1.99.1"
+RUST = "stable"
 NDK = "30.0.16248370"
 PLUGIN = "whitealbum2-Android"
 PRODUCER = f"shinki-emu-{PLUGIN}"
@@ -23,9 +22,7 @@ TARGETS = {
     "aarch64-linux-android": ("ubuntu-24.04", "Linux"),
     "x86_64-linux-android": ("ubuntu-24.04", "Linux"),
 }
-LINUX_BUILD = "build-essential cmake ninja-build pkg-config nasm yasm autoconf automake autoconf-archive libtool-bin patchelf"
 LINUX_SDL = "libasound2-dev libpulse-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libudev-dev"
-MAC_BUILD = "nasm yasm ninja pkgconf autoconf automake autoconf-archive libtool"
 
 
 def run(args, *, env=None, stdout=None):
@@ -38,7 +35,7 @@ def persist(name, value):
             stream.write(f"{name}={value}\n")
 
 
-def setup_windows(env, ci):
+def setup_windows(env):
     if not all(env.get(key) for key in ("VCTOOLSINSTALLDIR", "VCTOOLSREDISTDIR", "INCLUDE", "LIB")):
         vswhere = Path(env["PROGRAMFILES(X86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
         install = subprocess.check_output([
@@ -60,28 +57,12 @@ def setup_windows(env, ci):
     if not redist or not (Path(redist) / "x64").is_dir():
         raise RuntimeError("MSVC x64 redistributables not found")
     persist("VCToolsRedistDir", redist)
-    if ci and not shutil.which("nasm", path=env.get("PATH")):
-        run(["choco", "install", "nasm", "--version=3.02", "-y", "--no-progress"], env=env)
-        env["PATH"] = os.pathsep.join((str(Path(env["PROGRAMFILES"]) / "NASM"), env["PATH"]))
 
 
-def setup_android(target, env, ci):
+def setup_android(target, env):
     sdk = env.get("ANDROID_HOME") or env.get("ANDROID_SDK_ROOT")
     ndk = env.get("ANDROID_NDK_HOME") or env.get("ANDROID_NDK_ROOT")
-    if ci:
-        if not sdk:
-            raise RuntimeError("Android SDK root is missing")
-        sdk = Path(sdk)
-        sdkmanager = sdk / "cmdline-tools/latest/bin/sdkmanager"
-        with subprocess.Popen(["yes"], stdout=subprocess.PIPE) as answers:
-            try:
-                subprocess.run([sdkmanager, f"--sdk_root={sdk}", "--licenses"],
-                               cwd=ROOT, stdin=answers.stdout, check=True)
-            finally:
-                answers.terminate()
-        run([sdkmanager, f"--sdk_root={sdk}", "--channel=0", f"ndk;{NDK}"])
-        ndk = sdk / "ndk" / NDK
-    elif not ndk and sdk:
+    if not ndk and sdk:
         ndk = Path(sdk) / "ndk" / NDK
     if not ndk:
         raise RuntimeError(f"set ANDROID_NDK_HOME to Android NDK {NDK}")
@@ -109,27 +90,22 @@ def prepare(target, out):
     expected = "x86_64" if android else target.split("-", 1)[0]
     if host != TARGETS[target][1] or machine != expected:
         raise RuntimeError(f"{target} requires a {TARGETS[target][1]} {expected} runner")
-    work = Path(env.get("RUNNER_TEMP", out)) / "shinki-leaf"
+    work = Path(env.get("RUNNER_TEMP", out)) / "whitealbum2-Android"
     env.setdefault("CARGO_TARGET_DIR", str(work / "target"))
     env.setdefault("SHINKI_EMU_WORK_ROOT", str(work / "native"))
     env.setdefault("CMAKE_GENERATOR", "Ninja")
     if host == "Windows":
-        setup_windows(env, ci)
+        setup_windows(env)
     elif host == "Darwin":
         env.setdefault("MACOSX_DEPLOYMENT_TARGET", "13.0")
         if ci:
-            run(["brew", "install", *MAC_BUILD.split()])
-    elif ci:
-        run(["sudo", "apt-get", "update"])
-        run(["sudo", "apt-get", "install", "-y", "--no-install-recommends", *LINUX_BUILD.split(),
-             *([] if android else LINUX_SDL.split())])
-    toolchain = RUST if ci else env.get("RUSTUP_TOOLCHAIN", RUST)
-    if ci:
-        run(["rustup", "toolchain", "install", toolchain, "--profile", "minimal", "--no-self-update"])
-    env["RUSTUP_TOOLCHAIN"] = toolchain
-    run(["rustup", "target", "add", "--toolchain", toolchain, target], env=env)
-    persist("RUSTUP_TOOLCHAIN", toolchain)
-    return env, setup_android(target, env, ci) if android else None
+            run(["brew", "install", "ninja", "autoconf-archive"])
+    elif ci and not android:
+        run(["sudo", "apt-get", "install", "-y", "--no-install-recommends", *LINUX_SDL.split()])
+    if not ci:
+        toolchain = env.setdefault("RUSTUP_TOOLCHAIN", RUST)
+        run(["rustup", "target", "add", "--toolchain", toolchain, target], env=env)
+    return env, setup_android(target, env) if android else None
 
 
 def cargo_reports(path, target):

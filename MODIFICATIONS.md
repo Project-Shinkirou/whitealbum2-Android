@@ -1,9 +1,21 @@
-# ShinkiEMU Leaf adapter
+# whitealbum2-Android for ShinkiEMU
+
+The `main` branch mirrors dorakyuraduang/whitealbum2-Android. Build the
+independent native adapter from `shinki`. Its history includes the original
+upstream commits and KeepingRunning's four adapter and engine commits with
+their recorded authors. The historical ShinkiEMU snapshot remains reachable
+for older producer pins.
+
+The upstream project is covered by the [WA2 Noncommercial + NO CLAUDE
+License 1.1](LICENSE). Keep the full license and notices with redistributions.
+Do not bundle original game files. Earlier copies and third-party components
+retain their respective licenses as described in [NOTICE.md](NOTICE.md).
+
 
 The adapter under `shinki/` builds the experimental native C++ engine from
 [dorakyuraduang/whitealbum2-Android](https://github.com/dorakyuraduang/whitealbum2-Android)
-at `bf4c1b400962baff13213395f23c668dff7fa60c`. It runs the existing VM and
-SDL software renderer on a session worker, exposes a C ABI v3 frame lease, and
+at `5a1cd00b99ae79a6c9533912d56fa2d4b4aab587`. It runs the existing VM and
+SDL software renderer on a session worker, exposes a C ABI v4 frame lease, and
 uses the engine's save and preference services rooted at the selected directory.
 The host can supply the entry scene and alternate script, graphics and font
 archive stems. The engine still owns archive loading and patch priority.
@@ -35,19 +47,19 @@ separate implementation.
 ## Standalone releases
 
 The standalone release matrix covers Windows x64, Linux x64, macOS arm64/x64,
-and Android arm64/x86_64. The desktop CI gate loads the ABI v3 library
+and Android arm64/x86_64. The desktop CI gate loads the ABI v4 library
 and runs synthetic logo and speech regressions. Android CI checks the ELF
 architecture, load alignment, and query export without executing the core.
 No game files enter the build or tests.
 
-The tag uses the [upstream native development version](https://github.com/dorakyuraduang/whitealbum2-Android/blob/bf4c1b400962baff13213395f23c668dff7fa60c/scripts/package_native_preview.py#L23)
+The tag uses the [upstream native development version](https://github.com/dorakyuraduang/whitealbum2-Android/blob/5a1cd00b99ae79a6c9533912d56fa2d4b4aab587/scripts/package_native_preview.py#L23)
 and the Shinki release sequence: `<upstream_version>-shinki-<release_sequence>`,
 for example `0.3.3-native-development-shinki-1`. The `-shinki-` marker keeps
 upstream tags from triggering the owner release workflow.
 The ABI plugin ID and internal package version are separate from the Git tag.
 
 The binary release corresponds to the exact source tree at the tag in
-[Project-Shinkirou/shinki-leaf](https://github.com/Project-Shinkirou/shinki-leaf).
+[Project-Shinkirou/whitealbum2-Android](https://github.com/Project-Shinkirou/whitealbum2-Android).
 The producer lockfile records the CoreKit revision; that revision supplies
 the pinned vcpkg and FFmpeg build recipes. To relink the Android core against
 a compatible FFmpeg build, configure `shinki/` with the same Android NDK

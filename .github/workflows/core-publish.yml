@@ -1,4 +1,4 @@
-name: Publish ShinkiEMU Leaf core
+name: Publish whitealbum2-Android
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 jobs:
   preflight:
     if: >-
-      github.repository == 'Project-Shinkirou/shinki-leaf' &&
+      github.repository == 'Project-Shinkirou/whitealbum2-Android' &&
       github.event_name == 'push' && !github.event.deleted &&
       github.event.created && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            git merge-base --is-ancestor HEAD refs/remotes/origin/main
+            git merge-base --is-ancestor HEAD refs/remotes/origin/shinki
           fi
           git cat-file -e HEAD:.shinki/release-attribution.json
           git cat-file -e HEAD:.shinki/runtime.json
@@ -40,11 +40,13 @@ jobs:
       max-parallel: 2
       fail-fast: false
       matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@c612e75901bfaba6ba1ab543f3eb254d337e7c32
     with:
-      corekit-rev: e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922
+      corekit-rev: c612e75901bfaba6ba1ab543f3eb254d337e7c32
       runner: ${{ matrix.runner }}
       target: ${{ matrix.target }}
+      platform-setup: true
+      about-config: .shinki/about.toml
       mode: standalone
       plugin-id: whitealbum2-Android
       producer: shinki-emu-whitealbum2-Android
@@ -57,9 +59,9 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@c612e75901bfaba6ba1ab543f3eb254d337e7c32
     with:
-      corekit-rev: e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922
+      corekit-rev: c612e75901bfaba6ba1ab543f3eb254d337e7c32
       plugin-id: whitealbum2-Android
       targets: ${{ needs.preflight.outputs.targets }}
       attribution: .shinki/release-attribution.json

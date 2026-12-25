@@ -282,14 +282,14 @@ struct Session {
 static int describe(ShinkiEmuDescriptor *out, ShinkiEmuError *) noexcept {
   if (!out)
     return ShinkiEmuINVALID_ARGUMENT;
-  static const ShinkiEmuBytes formats[] = {bytes("leaf.bnr")};
+  static const ShinkiEmuBytes formats[] = {bytes("leaf-lscr.bnr")};
   static const ShinkiEmuConfigField fields[] = {
       field("entry_scene", "Direct scene (optional)"),
       field("script_bank", "Script archive stem (optional)"),
       field("graphics_bank", "Graphics archive stem (optional)"),
       field("font_bank", "Font archive stem (optional)"), title_logo_field()};
   *out = {{sizeof(*out), ShinkiEmuABI_VERSION},
-          bytes("leaf"),
+          bytes("leaf-lscr"),
           bytes("whitealbum2-Android"),
           bytes("0.1.0"),
           shinki_cpu_behavior,
@@ -297,7 +297,7 @@ static int describe(ShinkiEmuDescriptor *out, ShinkiEmuError *) noexcept {
           1,
           fields,
           std::size(fields),
-          bytes("Leaf native (experimental)"),
+          bytes("whitealbum2-Android"),
           bytes("Leaf"),
           {}};
   return ShinkiEmuOK;
@@ -314,7 +314,7 @@ static int probe(ShinkiEmuBytes game, ShinkiEmuProbeResult *out,
     static thread_local std::string id;
     const auto name = root.filename().u8string();
     id.assign(name.begin(), name.end());
-    *out = {bytes(id), bytes("leaf.bnr"), 9500, 0};
+    *out = {bytes(id), bytes("leaf-lscr.bnr"), 9500, 0};
     return ShinkiEmuOK;
   } catch (const std::exception &ex) {
     return error(err, "LEAF_PROBE", ex.what(), ShinkiEmuCORE_ERROR);

@@ -1,10 +1,10 @@
 {
-  "adapter_branch": "main",
-  "release_sequence": 6,
+  "adapter_branch": "shinki",
+  "release_sequence": 7,
   "upstream_identity": {
     "repo": "https://github.com/dorakyuraduang/whitealbum2-Android",
     "ref_kind": "branch",
     "ref_name": "main",
-    "commit": "bf4c1b400962baff13213395f23c668dff7fa60c"
+    "commit": "5a1cd00b99ae79a6c9533912d56fa2d4b4aab587"
   }
 }
