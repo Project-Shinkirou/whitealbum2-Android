@@ -2,6 +2,12 @@ name: Publish whitealbum2-Android
 
 on:
   workflow_dispatch:
+    inputs:
+      candidate:
+        description: Stage one target for real-game acceptance
+        type: choice
+        options: [aarch64-apple-darwin, x86_64-pc-windows-msvc]
+        default: aarch64-apple-darwin
   push:
     tags: ['*-shinki-*']
 
@@ -26,6 +32,8 @@ jobs:
           persist-credentials: false
       - name: Verify source provenance and release targets
         id: targets
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
         shell: bash
         run: |
           set -euo pipefail
@@ -37,7 +45,7 @@ jobs:
           python3 -B .shinki/core-ci.py --github-matrix > "$RUNNER_TEMP/leaf-matrix"
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             matrix=$(sed -n 's/^matrix=//p' "$RUNNER_TEMP/leaf-matrix")
-            selected=$(jq -ce '.include |= map(select(.target == "aarch64-apple-darwin")) | select(.include | length == 1)' <<< "$matrix")
+            selected=$(jq -ce --arg requested "$CANDIDATE" '.include |= map(select(.target == $requested)) | select(.include | length == 1)' <<< "$matrix")
             echo "matrix=$selected" >> "$GITHUB_OUTPUT"
           else
             cat "$RUNNER_TEMP/leaf-matrix" >> "$GITHUB_OUTPUT"
@@ -60,7 +68,7 @@ jobs:
       plugin-id: whitealbum2-Android
       producer: shinki-emu-whitealbum2-Android
       attribution: .shinki/release-attribution.json
-      upload: ${{ github.ref_type == 'tag' }}
+      upload: ${{ github.ref_type == 'tag' || inputs.candidate == 'x86_64-pc-windows-msvc' }}
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
