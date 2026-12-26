@@ -49,9 +49,9 @@ jobs:
       max-parallel: 2
       fail-fast: false
       matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@c612e75901bfaba6ba1ab543f3eb254d337e7c32
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@58c45a6cea4fc0e937c036cde498be9bc2026dd7
     with:
-      corekit-rev: c612e75901bfaba6ba1ab543f3eb254d337e7c32
+      corekit-rev: 58c45a6cea4fc0e937c036cde498be9bc2026dd7
       runner: ${{ matrix.runner }}
       target: ${{ matrix.target }}
       platform-setup: true
@@ -68,9 +68,9 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@c612e75901bfaba6ba1ab543f3eb254d337e7c32
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@58c45a6cea4fc0e937c036cde498be9bc2026dd7
     with:
-      corekit-rev: c612e75901bfaba6ba1ab543f3eb254d337e7c32
+      corekit-rev: 58c45a6cea4fc0e937c036cde498be9bc2026dd7
       plugin-id: whitealbum2-Android
       targets: ${{ needs.preflight.outputs.targets }}
       attribution: .shinki/release-attribution.json

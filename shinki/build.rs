@@ -37,6 +37,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         "LEAF_FFMPEG_ROOT".into(),
         env::var("DEP_SHINKI_FFMPEG_ROOT")?,
     )];
+    if target.ends_with("-apple-darwin") && env::var("HOST")? != target {
+        let key = format!("CMAKE_TOOLCHAIN_FILE_{}", target.replace('-', "_"));
+        println!("cargo:rerun-if-env-changed={key}");
+        definitions.push(("CMAKE_TOOLCHAIN_FILE".into(), env::var(key)?));
+    }
     if target.ends_with("-linux-android") {
         let arch = match target.split('-').next() {
             Some("aarch64") => "arm64-v8a",

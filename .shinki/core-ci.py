@@ -88,7 +88,8 @@ def prepare(target, out):
     machine = {"AMD64": "x86_64", "arm64": "aarch64"}.get(platform.machine(), platform.machine())
     android = target.endswith("-linux-android")
     expected = "x86_64" if android else target.split("-", 1)[0]
-    if host != TARGETS[target][1] or machine != expected:
+    cross_mac = host == "Darwin" and target.endswith("-apple-darwin") and machine != expected
+    if host != TARGETS[target][1] or (machine != expected and not cross_mac):
         raise RuntimeError(f"{target} requires a {TARGETS[target][1]} {expected} runner")
     work = Path(env.get("RUNNER_TEMP", out)) / "whitealbum2-Android"
     env.setdefault("CARGO_TARGET_DIR", str(work / "target"))
@@ -98,6 +99,11 @@ def prepare(target, out):
         setup_windows(env)
     elif host == "Darwin":
         env.setdefault("MACOSX_DEPLOYMENT_TARGET", "13.0")
+        if cross_mac:
+            key = "CMAKE_TOOLCHAIN_FILE_" + target.replace("-", "_")
+            if not env.get(key):
+                raise RuntimeError(f"CoreKit platform setup must supply {key}")
+            env["SHINKI_VERIFY_DYNAMIC_LOAD"] = "false"
         if ci:
             run(["brew", "install", "ninja", "autoconf-archive"])
     elif ci and not android:
@@ -212,6 +218,14 @@ def main():
     library, native_build, runtime_dirs = cargo_reports(temporary, args.target)
     if readelf:
         check_android(readelf, args.target, library, env)
+    elif env.get("SHINKI_VERIFY_DYNAMIC_LOAD") == "false":
+        if args.target.endswith("-apple-darwin"):
+            arch = "arm64" if args.target.startswith("aarch64-") else "x86_64"
+            run(["xcrun", "lipo", library, "-verify_arch", arch], env=env)
+            exports = subprocess.check_output(["xcrun", "nm", "-arch", arch, "-gU", library], env=env)
+            if not any(row.split()[-1:] == [b"_shinki_emu_query"] for row in exports.splitlines()):
+                raise RuntimeError("Leaf query export missing")
+        print(f"{args.target}: desktop runtime tests skipped, no native execution")
     else:
         check_desktop(library, native_build, runtime_dirs, out, env)
     temporary.rename(receipt)
