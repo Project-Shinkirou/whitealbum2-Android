@@ -7,6 +7,7 @@
 #endif
 #include <SDL.h>
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <cstring>
 #include <memory>
@@ -84,7 +85,49 @@ static bool leaf_scripts(const fs::path &root) {
   return false;
 }
 
+// Drive the original PCM mixer without initializing SDL audio or AAudio.
+class ClockedOutput final : public platform::AudioOutput {
+  wa2::audio::Mixer &mixer;
+  std::thread worker;
+  std::atomic<bool> stopped{false}, paused{false};
+  std::atomic<uint64_t> calls{0}, errors{0};
+public:
+  explicit ClockedOutput(wa2::audio::Mixer &source) : mixer(source) {}
+  ~ClockedOutput() override { close(); }
+  bool open(const std::string &) override {
+    if (worker.joinable()) return true;
+    stopped = false;
+    worker = std::thread([this] {
+      std::array<float,960> pcm{};
+      auto next = Clock::now();
+      while (!stopped) {
+        if (!paused) {
+          try {
+            mixer.render(pcm,48000);
+            ++calls;
+          } catch (...) { ++errors; }
+        }
+        next += 10ms;
+        if (next < Clock::now() - 100ms) next = Clock::now();
+        std::this_thread::sleep_until(next);
+      }
+    });
+    return true;
+  }
+  void pause(bool value) override { paused = value; }
+  void close() override {
+    stopped = true;
+    if (worker.joinable()) worker.join();
+  }
+  std::vector<std::string> devices() override { return {"nullaudiodevice"}; }
+  platform::AudioStatus status() const override {
+    const auto count = calls.load();
+    return {48000,480,count,count*480,errors.load(),"nullaudiodevice",{}};
+  }
+};
+
 struct ScenarioOptions {
+  bool null_audio{};
   std::string scene;
   std::string script_bank;
   std::string graphics_bank;
@@ -114,14 +157,36 @@ static ShinkiEmuConfigField title_logo_field() {
   result.choice_labels = labels;
   return result;
 }
+static ShinkiEmuConfigField audio_field() {
+  static const ShinkiEmuBytes choices[] = {bytes("automatic"), bytes("nullaudiodevice")};
+  static const ShinkiEmuBytes labels[] = {bytes("Default"), bytes("Clocked null audio")};
+  auto result = field("headless_audio_device", "Audio output");
+  result.group = bytes("Audio");
+  result.default_value.kind = ShinkiEmuVALUE_ENUM;
+  result.default_value.text = choices[0];
+  result.max_bytes = 0;
+  result.choices = choices;
+  result.choice_count = std::size(choices);
+  result.choice_labels = labels;
+  return result;
+}
 static ScenarioOptions options(const ShinkiEmuOpenRequest &req) {
   ScenarioOptions result;
-  if (req.configuration_count > 5 ||
+  if (req.configuration_count > 6 ||
       (req.configuration_count && !req.configuration))
     throw std::invalid_argument("Invalid scenario configuration");
   for (size_t i = 0; i < req.configuration_count; ++i) {
     const auto &item = req.configuration[i];
     auto id = string_of(item.id);
+    if (id == "headless_audio_device") {
+      if (item.value.kind != ShinkiEmuVALUE_ENUM || item.value.text.len > 16)
+        throw std::invalid_argument("Invalid audio device");
+      auto device = string_of(item.value.text);
+      if (device != "automatic" && device != "nullaudiodevice")
+        throw std::invalid_argument("Unsupported audio device");
+      result.null_audio = device == "nullaudiodevice";
+      continue;
+    }
     if (id == "title_logo") {
       if (item.value.kind != ShinkiEmuVALUE_ENUM || item.value.text.len > 10)
         throw std::invalid_argument("Invalid title logo");
@@ -234,7 +299,10 @@ struct Session {
       };
       wa2::game::DriverSettings settings;
       settings.presentation_hz = 60;
-      platform::SdlApplication runner(*app, *canvas, settings, {}, submit);
+      platform::AudioOutputFactory audio;
+      if (opts.null_audio)
+        audio = [](wa2::audio::Mixer &mixer) { return std::make_unique<ClockedOutput>(mixer); };
+      platform::SdlApplication runner(*app, *canvas, settings, std::move(audio), submit);
       {
         std::lock_guard lock(mutex);
         ready = true;
@@ -287,7 +355,7 @@ static int describe(ShinkiEmuDescriptor *out, ShinkiEmuError *) noexcept {
       field("entry_scene", "Direct scene (optional)"),
       field("script_bank", "Script archive stem (optional)"),
       field("graphics_bank", "Graphics archive stem (optional)"),
-      field("font_bank", "Font archive stem (optional)"), title_logo_field()};
+      field("font_bank", "Font archive stem (optional)"), title_logo_field(), audio_field()};
   *out = {{sizeof(*out), ShinkiEmuABI_VERSION},
           bytes("leaf-lscr"),
           bytes("whitealbum2-Android"),

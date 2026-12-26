@@ -71,3 +71,9 @@ The native engine, game and platform source trees are unchanged since
 e5b9dcd22123fdb51a5c3db24d76f81afbb3ce68. The standalone Android launcher,
 its subtitle packaging and the separate port/audio.cpp implementation are
 outside this native adapter. This update records the reviewed upstream revision.
+
+The adapter supplies a clocked, device-free output for the explicit
+`headless_audio_device=nullaudiodevice` setting. The game mixer continues
+rendering 48 kHz stereo PCM in ten-millisecond blocks. Normal playback keeps
+the platform audio factory. The Mac producer can cross-compile the other
+architecture with the Xcode SDK and checks the target slice and query export.
