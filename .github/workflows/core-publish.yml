@@ -38,6 +38,11 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version=$(jq -er '.version | strings | select(length > 0)' .shinki/release-base.json)
+            sequence=$(jq -er '.release_sequence | select(type == "number" and floor == . and . > 0)' .shinki/release-attribution.json)
+            [[ "$GITHUB_REF_NAME" == "$version-shinki-$sequence" ]]
+          fi
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             git merge-base --is-ancestor HEAD refs/remotes/origin/shinki
           fi
           git cat-file -e HEAD:.shinki/release-attribution.json
@@ -57,9 +62,9 @@ jobs:
       max-parallel: 2
       fail-fast: false
       matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@58c45a6cea4fc0e937c036cde498be9bc2026dd7
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@0799e98441e2d7ae71405dd9f212df2a72a4225e
     with:
-      corekit-rev: 58c45a6cea4fc0e937c036cde498be9bc2026dd7
+      corekit-rev: 0799e98441e2d7ae71405dd9f212df2a72a4225e
       runner: ${{ matrix.runner }}
       target: ${{ matrix.target }}
       platform-setup: true
@@ -76,9 +81,9 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@58c45a6cea4fc0e937c036cde498be9bc2026dd7
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@0799e98441e2d7ae71405dd9f212df2a72a4225e
     with:
-      corekit-rev: 58c45a6cea4fc0e937c036cde498be9bc2026dd7
+      corekit-rev: 0799e98441e2d7ae71405dd9f212df2a72a4225e
       plugin-id: whitealbum2-Android
       targets: ${{ needs.preflight.outputs.targets }}
       attribution: .shinki/release-attribution.json

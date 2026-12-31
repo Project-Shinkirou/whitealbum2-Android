@@ -1167,7 +1167,7 @@ dependencies = [
 [[package]]
 name = "shinki-emu-build"
 version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922#e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=0799e98441e2d7ae71405dd9f212df2a72a4225e#0799e98441e2d7ae71405dd9f212df2a72a4225e"
 dependencies = [
  "anyhow",
  "cc",
@@ -1184,45 +1184,13 @@ dependencies = [
  "tempfile",
  "toml",
  "zip",
-]
-
-[[package]]
-name = "shinki-emu-build"
-version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=ed344e07b3e4a29cbaca168a135050327300060a#ed344e07b3e4a29cbaca168a135050327300060a"
-dependencies = [
- "anyhow",
- "cc",
- "dunce",
- "flate2",
- "hex",
- "object",
- "pkg-config",
- "reqwest",
- "serde",
- "serde_json",
- "sha2",
- "tar",
- "tempfile",
- "toml",
- "zip",
-]
-
-[[package]]
-name = "shinki-emu-ffmpeg"
-version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=ed344e07b3e4a29cbaca168a135050327300060a#ed344e07b3e4a29cbaca168a135050327300060a"
-dependencies = [
- "anyhow",
- "shinki-emu-build 0.1.0 (git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=ed344e07b3e4a29cbaca168a135050327300060a)",
 ]
 
 [[package]]
 name = "shinki-emu-whitealbum2-Android"
 version = "0.1.0"
 dependencies = [
- "shinki-emu-build 0.1.0 (git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922)",
- "shinki-emu-ffmpeg",
+ "shinki-emu-build",
 ]
 
 [[package]]

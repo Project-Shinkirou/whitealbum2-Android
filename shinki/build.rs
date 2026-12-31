@@ -1,7 +1,7 @@
 use shinki_emu_build::{BuildAsset, CoreBuildManifest, configure_cmake, write_core_build_manifest};
 use std::{env, error::Error, path::PathBuf};
 
-// vcpkg supplies its own resolved copyright files via shinki-emu-ffmpeg's
+// vcpkg supplies its own resolved copyright files via CoreKit's
 // native-inputs.json. These are the notices for the vendored producer tree.
 const LICENSES: &[&str] = &[
     "LICENSE",
@@ -33,9 +33,11 @@ const LICENSES: &[&str] = &[
 fn main() -> Result<(), Box<dyn Error>> {
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?);
     let target = env::var("TARGET")?;
+    let ffmpeg = shinki_emu_build::vcpkg::install_shared("ffmpeg")?;
+    ffmpeg.report("ffmpeg", &target)?;
     let mut definitions = vec![(
         "LEAF_FFMPEG_ROOT".into(),
-        env::var("DEP_SHINKI_FFMPEG_ROOT")?,
+        ffmpeg.prefix.display().to_string(),
     )];
     if target.ends_with("-apple-darwin") && env::var("HOST")? != target {
         let key = format!("CMAKE_TOOLCHAIN_FILE_{}", target.replace('-', "_"));
